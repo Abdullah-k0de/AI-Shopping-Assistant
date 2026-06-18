@@ -67,6 +67,10 @@ We systematically address common vulnerability classes by enforcing pre-configur
     *   **E**levation of Privilege (Bypassing authorization check to execute privileged actions)
 *   **Output**: Generates a structured `threat_model.md` directly in the project root.
 
+### 5. Local Agent Context & Coding Standards
+*   **Workspace Customization**: Located in `.agents/CONTEXT.md`.
+*   **Purpose**: Automatically read by coding assistants to inject local repository context. It documents the core paved roads, strict Pydantic tool validation, pre-commit remediation loops, and TDD planning gate instructions. This ensures that any LLM agent working in the codebase adheres to our security controls during both planning and execution.
+
 ---
 
 ## 🧪 Security Test Suite
