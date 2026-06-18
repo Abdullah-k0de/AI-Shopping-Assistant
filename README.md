@@ -1,86 +1,112 @@
-# shopping-assistant
+# Secure Shopping Assistant Agent
 
-Simple ReAct agent
-Agent generated with `agents-cli` version `0.5.0`
-
-## Project Structure
-
-```
-shopping-assistant/
-├── app/         # Core agent code
-│   ├── agent.py               # Main agent logic
-│   └── app_utils/             # App utilities and helpers
-├── tests/                     # Unit, integration, and load tests
-├── GEMINI.md                  # AI-assisted development guide
-└── pyproject.toml             # Project dependencies
-```
-
-> 💡 **Tip:** Use [Gemini CLI](https://github.com/google-gemini/gemini-cli) for AI-assisted development - project context is pre-configured in `GEMINI.md`.
-
-## Requirements
-
-Before you begin, ensure you have:
-- **uv**: Python package manager (used for all dependency management in this project) - [Install](https://docs.astral.sh/uv/getting-started/installation/) ([add packages](https://docs.astral.sh/uv/concepts/dependencies/) with `uv add <package>`)
-- **agents-cli**: Agents CLI - Install with `uv tool install google-agents-cli`
-- **Google Cloud SDK**: For GCP services - [Install](https://cloud.google.com/sdk/docs/install)
-
-
-## Quick Start
-
-Install `agents-cli` and its skills if not already installed:
-
-```bash
-uvx google-agents-cli setup
-```
-
-Install required packages:
-
-```bash
-agents-cli install
-```
-
-Test the agent with a local web server:
-
-```bash
-agents-cli playground
-```
-
-You can also use features from the [ADK](https://adk.dev/) CLI with `uv run adk`.
-
-## Commands
-
-| Command              | Description                                                                                 |
-| -------------------- | ------------------------------------------------------------------------------------------- |
-| `agents-cli install` | Install dependencies using uv                                                         |
-| `agents-cli playground` | Launch local development environment                                                  |
-| `agents-cli lint`    | Run code quality checks                                                               |
-| `agents-cli eval`    | Evaluate agent behavior (generate, grade, analyze, and more — see `agents-cli eval --help`) |
-| `uv run pytest tests/unit tests/integration` | Run unit and integration tests                                                        |
-
-## 🛠️ Project Management
-
-| Command | What It Does |
-|---------|--------------|
-| `agents-cli scaffold enhance` | Add CI/CD pipelines and Terraform infrastructure |
-| `agents-cli infra cicd` | One-command setup of entire CI/CD pipeline + infrastructure |
-| `agents-cli scaffold upgrade` | Auto-upgrade to latest version while preserving customizations |
+An industry-grade, security-hardened ReAct agent application developed with the Google Agent Development Kit (ADK) and structured to demonstrate robust security boundaries, static analysis gates, and run-time validation checks.
 
 ---
 
-## Development
+## 🏗️ Architecture & Security Workflow
 
-Edit your agent logic in `app/agent.py` and test with `agents-cli playground` - it auto-reloads on save.
+The diagram below illustrates the multi-layered security controls protecting the agent from code modifications down to runtime tool execution:
 
-## Deployment
+```mermaid
+graph TD
+    User([User Request]) --> Agent[Agent: app/agent.py]
+    Agent --> ToolCall{Tool Call?}
 
-```bash
-gcloud config set project <your-project-id>
-agents-cli deploy
+    subgraph Runtime Tool Safety Gates
+        ToolCall -- run_command --> HookCheck{validate_tool_call.py}
+        HookCheck -- Allowed --> ExecuteCmd[Execute Shell Command]
+        HookCheck -- Blocked / Destructive --> BlockAction[Deny & Fail-Closed]
+
+        ToolCall -- redeem_discount_code --> DBCheck{User & Coupon Check}
+        DBCheck -- Registered User & Unredeemed Code --> RedeemSuccess[Redemption Successful]
+        DBCheck -- Unknown User OR Already Redeemed --> RedeemFail[Redemption Denied]
+    end
+
+    subgraph Pre-Commit Guardrails
+        Developer[git commit] --> PreCommit[pre-commit hooks]
+        PreCommit --> Linter[ruff check & format]
+        Linter --> SemgrepScan{Semgrep Secret Scan}
+        SemgrepScan -- Hardcoded Key Found --> CommitDenied[Commit Blocked]
+        SemgrepScan -- Clean Codebase --> CommitAllowed[Commit Accepted]
+    end
 ```
 
-To add CI/CD and Terraform, run `agents-cli scaffold enhance`.
-To set up your production infrastructure, run `agents-cli infra cicd`.
+---
 
-## Observability
+## 🔒 Core Security Controls (Paved Roads)
 
-Built-in telemetry exports to Cloud Trace, BigQuery, and Cloud Logging.
+We systematically address common vulnerability classes by enforcing pre-configured, secure-by-default helper patterns:
+
+### 1. Static Security Analysis (Semgrep Secret Scanner)
+*   **Rules Configuration**: Configured a local rule in `.semgrep/rules.yaml` using regex (`AIzaSy[A-Za-z0-9_\-]*`) targeting Google API keys.
+*   **Zero-Credentials Policy**: Removed all hardcoded credentials from code files. Instead, the application uses `python-dotenv` to load secrets from an ignored local `.env` file at runtime. Statically compiled strings are constructed dynamically where required.
+*   **Commit Blocking**: Enforced via a `pre-commit` hook. If a developer attempts to commit code containing hardcoded Google credentials, the commit fails-closed.
+
+### 2. Runtime Command Safety Gates
+*   **Pre-Tool-Use Interception**: Configured a runtime filter in `.agents/hooks.json` matching `run_command` invocations.
+*   **Validation Script**: Routes command strings through `.agents/scripts/validate_tool_call.py`.
+*   **Fail-Closed Validation**: The script parses command strings using regular expressions to block destructive commands (e.g., `rm -rf`, force-quiet Windows deletes, disk formats). It fails-closed on any script errors, guaranteeing unsafe commands are never executed.
+
+### 3. Strict Boundary Input Validation
+*   **Pydantic Enforcement**: All tool inputs (e.g., `user_id` and `code` parameters) are strictly typed and parsed.
+*   **Boundary Assertions**:
+    *   **Access Control**: User ID must exist in `REGISTERED_USERS`.
+    *   **Single-Use Guarantee**: Each coupon code (e.g. `WELCOME50`, `SUMMER20`) is mapped to a single user redemption and blocked from double-use.
+    *   **Case Normalization**: All codes are normalized to upper-case on entry.
+
+---
+
+## 🧪 Security Test Suite
+
+We maintain a dedicated security verification suite in `tests/test_agent.py` to assert the integrity of our boundary controls:
+
+### 1. Unit Tests (Tool Security Boundaries)
+*   `test_tool_registered_user_boundary`: Verifies that unauthorized/unregistered user IDs are rejected.
+*   `test_tool_invalid_code_boundary`: Verifies that invalid coupon codes are rejected.
+*   `test_tool_case_insensitivity_normalization`: Confirms case normalization functions as intended.
+*   `test_tool_single_use_redemption_boundary`: Verifies double-redemption by different users is blocked.
+*   `test_tool_self_double_redemption_boundary`: Verifies double-redemption by the same user is blocked.
+
+### 2. Integration Tests (Agent Flow Simulation)
+To enable fast, offline, and reliable testing in environments without active Gemini API credentials, we patch `Gemini.generate_content_async` with a mock state machine (`mock_generate_content_async`). This:
+*   Parses incoming user prompts.
+*   Simulates the model invoking `redeem_discount_code`.
+*   Processes the result of the tool run and yields the correct final conversational response.
+
+---
+
+## 🚀 Getting Started
+
+### Prerequisites
+*   **Python 3.11 - 3.13**
+*   **uv** package manager: [Installation Guide](https://docs.astral.sh/uv/getting-started/installation/)
+
+### Setup
+1. Clone the repository and navigate to the project directory:
+   ```bash
+   cd shopping-assistant
+   ```
+2. Initialize environment and synchronize dependencies:
+   ```bash
+   uv sync
+   ```
+3. Initialize the pre-commit git hooks:
+   ```bash
+   uv run pre-commit install
+   ```
+4. Create your local environment configuration file:
+   ```bash
+   echo "GEMINI_API_KEY=AIzaSyD-mock-key-value-12345" > .env
+   ```
+
+---
+
+## 🛠️ Development Commands
+
+| Command | Purpose |
+|---------|---------|
+| `uv run pytest tests/test_agent.py` | Run unit and integration security tests |
+| `agents-cli lint` | Run code quality, formatting, and type checks |
+| `agents-cli playground` | Launch interactive web playground for agent testing |
+| `uv run pre-commit run --all-files` | Manually run static checks on all files |
