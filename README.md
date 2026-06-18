@@ -55,6 +55,18 @@ We systematically address common vulnerability classes by enforcing pre-configur
     *   **Single-Use Guarantee**: Each coupon code (e.g. `WELCOME50`, `SUMMER20`) is mapped to a single user redemption and blocked from double-use.
     *   **Case Normalization**: All codes are normalized to upper-case on entry.
 
+### 4. Custom STRIDE Threat Modeling Skill
+*   **Workspace Customization**: Located in `.agents/skills/stride-threat-model/SKILL.md`.
+*   **Capability**: Instructs and guides development agents to perform a systematic threat modeling assessment of the workspace directory structure, configurations, and source code.
+*   **Analysis Areas**: Evaluates the codebase against the six STRIDE pillars:
+    *   **S**poofing (Caller verification on sensitive tools)
+    *   **T**ampering (State manipulation)
+    *   **R**epudiation (Logging and audit trails)
+    *   **I**nformation Disclosure (PII, stacktrace, or credentials leak)
+    *   **D**enial of Service (Rate limiting on LLM/DB resources)
+    *   **E**levation of Privilege (Bypassing authorization check to execute privileged actions)
+*   **Output**: Generates a structured `threat_model.md` directly in the project root.
+
 ---
 
 ## 🧪 Security Test Suite
